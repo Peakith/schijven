@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Schijven">
+<title>Schijven</title>
+<style>
+:root {
+  --bg:#f7f7f8; --panel:#fff; --side:#232427; --side-fg:#d9d9dc; --side-muted:#8b8c91; --side-hover:#2f3034;
+  --fg:#1d1e20; --muted:#6d6e73; --line:#e7e7ea; --hover:#f3f3f5; --acc:#5b5bd6; --acc-soft:#ededfb;
+  --ok:#1a7f45; --ok-soft:#e6f4ec; --warn:#a85d00; --warn-soft:#fdf1e1; --bad:#c0352b; --bad-soft:#fbeaea; --info:#4a5568; --info-soft:#eef0f3;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#17181a; --panel:#1f2023; --side:#121315; --side-hover:#1d1e21; --fg:#ececee; --muted:#9a9ba1; --line:#2d2e32; --hover:#26272b;
+    --acc:#8d8df0; --acc-soft:#2a2a45; --ok:#5fcf8e; --ok-soft:#1b3326; --warn:#f0b057; --warn-soft:#3a2c16; --bad:#ff7a70; --bad-soft:#3d1f1d; --info:#b8bec9; --info-soft:#2a2d33; }
+}
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; }
+body { background:var(--bg); color:var(--fg); font:14px/1.45 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif; -webkit-font-smoothing:antialiased; }
+button { font:inherit; color:inherit; }
+.hidden { display:none !important; }
+
+/* login */
+#login { min-height:100%; display:grid; place-items:center; padding:16px; }
+#login form { width:100%; max-width:340px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:28px; display:grid; gap:12px; }
+#login h1 { margin:0 0 4px; font-size:20px; }
+label { display:grid; gap:4px; font-size:13px; color:var(--muted); }
+input { font:inherit; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--fg); width:100%; }
+input:focus { outline:2px solid var(--acc); outline-offset:-1px; border-color:transparent; }
+.btn { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:10px; font-weight:600; cursor:pointer; }
+.err { color:var(--bad); font-size:13px; min-height:1em; }
+
+/* layout */
+#app { display:grid; grid-template-columns:232px 1fr; height:100%; }
+aside { background:var(--side); color:var(--side-fg); padding:18px 10px; display:flex; flex-direction:column; gap:2px; }
+.brand { font-weight:700; font-size:16px; padding:4px 10px 18px; color:#fff; display:flex; align-items:center; gap:8px; }
+.brand svg { width:20px; height:20px; }
+.nav { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; cursor:pointer; border:0; background:none; text-align:left; width:100%; color:var(--side-fg); }
+.nav:hover { background:var(--side-hover); }
+.nav.on { background:var(--side-hover); color:#fff; font-weight:600; }
+.nav svg { width:18px; height:18px; flex:none; opacity:.85; }
+.nav .count { margin-left:auto; font-size:12px; color:var(--side-muted); }
+.sect { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--side-muted); padding:16px 10px 6px; }
+.side-foot { margin-top:auto; padding:10px; font-size:12px; color:var(--side-muted); display:flex; align-items:center; gap:8px; }
+.side-foot button { margin-left:auto; background:none; border:0; color:var(--side-muted); cursor:pointer; text-decoration:underline; }
+
+main { overflow:auto; min-width:0; }
+.top { position:sticky; top:0; z-index:2; background:var(--bg); padding:20px 28px 12px; display:flex; flex-wrap:wrap; align-items:center; gap:12px; border-bottom:1px solid var(--line); }
+.top h2 { margin:0; font-size:20px; flex:1 1 auto; }
+.search { position:relative; flex:0 1 320px; min-width:180px; }
+.search input { padding-left:32px; }
+.search svg { position:absolute; left:10px; top:50%; width:15px; height:15px; transform:translateY(-50%); color:var(--muted); }
+.live { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--line); flex:none; }
+.dot.on { background:var(--ok); box-shadow:0 0 0 3px var(--ok-soft); }
+.bar-tools { display:flex; flex-wrap:wrap; gap:6px; padding:12px 28px 0; }
+.chip { border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:4px 11px; font-size:13px; cursor:pointer; }
+.chip.on { background:var(--acc-soft); border-color:var(--acc); color:var(--acc); font-weight:600; }
+.chip.filter { background:var(--acc); color:#fff; border-color:var(--acc); }
+.content { padding:12px 28px 40px; }
+
+/* table */
+table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+th { text-align:left; font-weight:500; font-size:12px; color:var(--muted); padding:10px 14px; border-bottom:1px solid var(--line); white-space:nowrap; user-select:none; }
+th[data-sort] { cursor:pointer; }
+th[data-sort]:hover { color:var(--fg); }
+th .arrow { opacity:.6; }
+td { padding:11px 14px; border-bottom:1px solid var(--line); vertical-align:middle; }
+tr:last-child td { border-bottom:0; }
+tbody tr:hover { background:var(--hover); }
+tr.click { cursor:pointer; }
+.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.strong { font-weight:600; overflow-wrap:anywhere; }
+.muted { color:var(--muted); }
+.pill { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; padding:3px 9px; border-radius:999px; white-space:nowrap; }
+.pill.ok { background:var(--ok-soft); color:var(--ok); } .pill.warn { background:var(--warn-soft); color:var(--warn); }
+.pill.bad { background:var(--bad-soft); color:var(--bad); } .pill.info { background:var(--info-soft); color:var(--info); }
+.drive { display:inline-flex; align-items:center; gap:5px; font-size:12px; border:1px solid var(--line); border-radius:6px; padding:2px 7px; margin:2px 4px 2px 0; white-space:nowrap; }
+.drive .t { font-size:10px; font-weight:700; color:var(--muted); }
+.drive.off { opacity:.55; }
+
+/* drives */
+.grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; cursor:pointer; }
+.card:hover { border-color:var(--acc); }
+.card h3 { margin:0; font-size:15px; display:flex; align-items:center; gap:8px; overflow-wrap:anywhere; }
+.card .t { margin-left:auto; font-size:11px; font-weight:700; color:var(--muted); border:1px solid var(--line); border-radius:5px; padding:1px 6px; }
+.meter { height:8px; background:var(--hover); border-radius:4px; overflow:hidden; margin:14px 0 8px; }
+.meter div { height:100%; background:var(--acc); border-radius:4px; }
+.meter div.full { background:var(--bad); }
+.kv { display:flex; justify-content:space-between; gap:8px; font-size:13px; color:var(--muted); margin-top:4px; }
+.kv b { color:var(--fg); font-weight:500; }
+.empty { padding:48px 16px; text-align:center; color:var(--muted); }
+
+/* mobiel: zijbalk wordt tabbalk, tabel wordt kaarten */
+@media (max-width: 760px) {
+  #app { grid-template-columns:1fr; grid-template-rows:1fr auto; }
+  aside { order:2; flex-direction:row; padding:6px 6px calc(6px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); }
+  .brand, .sect, .side-foot, .nav .count, .nav.filter-nav { display:none; }
+  .nav { flex-direction:column; gap:2px; font-size:11px; justify-content:center; padding:6px 4px; }
+  .top { padding:14px 16px 10px; }
+  .search { flex:1 1 100%; }
+  .bar-tools { padding:10px 16px 0; overflow-x:auto; flex-wrap:nowrap; }
+  .chip { flex:none; }
+  .content { padding:10px 16px 24px; }
+  table, tbody, tr, td { display:block; width:100%; }
+  thead { display:none; }
+  table { border:0; background:none; }
+  tr { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+  td { border:0; padding:2px 0; text-align:left; }
+  td.num { text-align:left; }
+  td[data-l]::before { content:attr(data-l) ": "; color:var(--muted); font-size:12px; }
+}
+</style>
+</head>
+<body>
+
+<div id="login" class="hidden">
+  <form id="loginForm">
+    <h1>Schijven</h1>
+    <p class="muted" style="margin:0 0 6px">Log in met je account.</p>
+    <label>E-mail <input id="email" type="email" autocomplete="username" required></label>
+    <label>Wachtwoord <input id="pw" type="password" autocomplete="current-password" required></label>
+    <button class="btn" type="submit">Inloggen</button>
+    <div class="err" id="loginErr" role="alert"></div>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <aside>
+    <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 14h18M7 17h.01"/></svg>Schijven</div>
+    <button class="nav" data-view="projecten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Projecten<span class="count" id="cProj"></span></button>
+    <button class="nav" data-view="klanten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>Klanten<span class="count" id="cKlant"></span></button>
+    <button class="nav" data-view="schijven"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 14h18M7 17h.01"/></svg>Schijven<span class="count" id="cSchijf"></span></button>
+    <div class="sect">Back-up</div>
+    <button class="nav filter-nav" data-quick="bad"><span class="dot" style="background:var(--bad)"></span>Niet geback-upt<span class="count" id="cBad"></span></button>
+    <button class="nav filter-nav" data-quick="warn"><span class="dot" style="background:var(--warn)"></span>Back-up verouderd<span class="count" id="cWarn"></span></button>
+    <div class="side-foot"><span class="dot" id="liveDot2"></span><span id="liveTxt2">Verbinden…</span><button id="logout">Uitloggen</button></div>
+  </aside>
+  <main>
+    <div class="top">
+      <h2 id="title">Projecten</h2>
+      <span class="live"><span class="dot" id="liveDot"></span><span id="liveTxt">Verbinden…</span></span>
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Zoeken" autocomplete="off" aria-label="Zoeken"></div>
+    </div>
+    <div class="bar-tools" id="tools"></div>
+    <div class="content" id="out"></div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Publieke gegevens van het Supabase-project (de anon-sleutel is bedoeld om in de browser te staan; RLS beschermt de data).
+const SUPABASE_URL = "https://mapvkwjqyweskagyyjmw.supabase.co";
+const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1hcHZrd2pxeXdlc2thZ3l5am13Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3NzEwNDMsImV4cCI6MjExMTM0NzA0M30.Xf_7h87Ut5cWL14bEoko7Uo6ksR0JpgJeDf6oFY7F0Q";
+
+const S = { schijven: [], view: "projecten", status: "alle", type: "alle", klant: null, schijf: null, sort: { key: "gewijzigd", dir: -1 }, live: false };
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const size = b => b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
+const sec = v => typeof v === "number" ? v : v ? Date.parse(v) / 1000 : 0;   // projecten: epoch; schijven: ISO
+const rtf = new Intl.RelativeTimeFormat("nl", { numeric: "auto" });
+function ago(v) {
+  const t = sec(v); if (!t) return "–";
+  const d = t - Date.now() / 1000, a = Math.abs(d);
+  if (a < 60) return "zojuist";
+  if (a < 3600) return rtf.format(Math.round(d / 60), "minute");
+  if (a < 86400) return rtf.format(Math.round(d / 3600), "hour");
+  if (a < 86400 * 30) return rtf.format(Math.round(d / 86400), "day");
+  return new Date(t * 1000).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric" });
+}
+const full = v => sec(v) ? new Date(sec(v) * 1000).toLocaleString("nl-NL", { dateStyle: "medium", timeStyle: "short" }) : "";
+
+// Geback-upt = HDD-kopie ≥ 99% van de SSD-grootte én SSD niet gewijzigd na de laatste scan van die HDD.
+function backup(kopieen) {
+  const ssd = kopieen.filter(k => k.schijf.type === "SSD"), hdd = kopieen.filter(k => k.schijf.type === "HDD");
+  if (!ssd.length) return { cls: "info", key: "archief", txt: "Alleen HDD" };
+  if (!hdd.length) return { cls: "bad", key: "bad", txt: "Niet geback-upt" };
+  const bytes = Math.max(...ssd.map(k => k.bytes)), changed = Math.max(...ssd.map(k => k.gewijzigd));
+  const good = hdd.filter(k => k.bytes >= bytes * 0.99 && changed <= sec(k.schijf.gescand));
+  if (good.length) return { cls: "ok", key: "ok", txt: "Geback-upt", sub: ago(Math.max(...good.map(k => sec(k.schijf.gescand)))) };
+  return { cls: "warn", key: "warn", txt: "Verouderd" };
+}
+
+function projecten() {
+  const map = new Map();
+  for (const d of S.schijven) for (const p of d.projecten || []) {
+    const key = (p.klant + "|" + p.project).trim().toLowerCase();
+    if (!map.has(key)) map.set(key, { klant: p.klant, project: p.project, kopieen: [] });
+    map.get(key).kopieen.push({ ...p, schijf: d });
+  }
+  return [...map.values()].map(g => ({ ...g,
+    bytes: Math.max(...g.kopieen.map(k => k.bytes)),
+    gewijzigd: Math.max(...g.kopieen.map(k => k.gewijzigd)),
+    backup: backup(g.kopieen) }));
+}
+
+const q = () => $("#q").value.trim().toLowerCase();
+const has = (...f) => !q() || f.some(x => String(x).toLowerCase().includes(q()));
+const driveTag = d => `<span class="drive ${d.verbonden ? "" : "off"}" title="${d.verbonden ? "Verbonden met " + esc(d.mac) : "Niet aangesloten"}"><span class="dot ${d.verbonden ? "on" : ""}" style="width:6px;height:6px;box-shadow:none"></span>${esc(d.naam)} <span class="t">${d.type}</span></span>`;
+const pill = b => `<span class="pill ${b.cls}" ${b.sub ? `title="Laatste back-upscan ${b.sub}"` : ""}>${b.txt}</span>`;
+
+function sortBy(list, getters) {
+  const g = getters[S.sort.key] || getters[Object.keys(getters)[0]];
+  return list.sort((a, b) => { const x = g(a), y = g(b); return (typeof x === "string" ? x.localeCompare(y, "nl") : x - y) * S.sort.dir; });
+}
+const th = (key, label, cls = "") => `<th data-sort="${key}" class="${cls}">${label} ${S.sort.key === key ? `<span class="arrow">${S.sort.dir > 0 ? "↑" : "↓"}</span>` : ""}</th>`;
+
+function tools(all) {
+  const counts = { alle: all.length };
+  for (const g of all) counts[g.backup.key] = (counts[g.backup.key] || 0) + 1;
+  const st = [["alle", "Alle"], ["bad", "Niet geback-upt"], ["warn", "Verouderd"], ["ok", "Geback-upt"], ["archief", "Alleen HDD"]];
+  let h = st.map(([k, l]) => `<button class="chip ${S.status === k ? "on" : ""}" data-status="${k}">${l} ${counts[k] || 0}</button>`).join("");
+  h += `<span style="width:8px"></span>` + ["alle", "SSD", "HDD"].map(t => `<button class="chip ${S.type === t ? "on" : ""}" data-type="${t}">${t === "alle" ? "Alle schijven" : "Op " + t}</button>`).join("");
+  if (S.klant) h += `<button class="chip filter" data-clear="klant">Klant: ${esc(S.klant)} ✕</button>`;
+  if (S.schijf) h += `<button class="chip filter" data-clear="schijf">Schijf: ${esc(S.schijven.find(d => d.uuid === S.schijf)?.naam)} ✕</button>`;
+  return h;
+}
+
+function viewProjecten(all) {
+  let list = all.filter(g =>
+    (S.status === "alle" || g.backup.key === S.status) &&
+    (S.type === "alle" || g.kopieen.some(k => k.schijf.type === S.type)) &&
+    (!S.klant || g.klant.toLowerCase() === S.klant.toLowerCase()) &&
+    (!S.schijf || g.kopieen.some(k => k.schijf.uuid === S.schijf)) &&
+    has(g.project, g.klant, ...g.kopieen.map(k => k.schijf.naam)));
+  sortBy(list, { project: g => g.project, klant: g => g.klant, bytes: g => g.bytes, gewijzigd: g => g.gewijzigd, backup: g => g.backup.txt });
+  if (!list.length) return `<div class="empty">Geen projecten gevonden.</div>`;
+  return `<table><thead><tr>${th("project", "Project")}${th("klant", "Klant")}${th("bytes", "Grootte", "num")}${th("gewijzigd", "Laatst gewijzigd")}${th("backup", "Back-up")}<th>Schijven</th></tr></thead><tbody>` +
+    list.map(g => `<tr><td class="strong">${esc(g.project)}</td><td data-l="Klant">${esc(g.klant)}</td>
+      <td class="num" data-l="Grootte">${size(g.bytes)}</td><td data-l="Gewijzigd" title="${full(g.gewijzigd)}">${ago(g.gewijzigd)}</td>
+      <td>${pill(g.backup)}</td><td>${g.kopieen.map(k => driveTag(k.schijf)).join("")}</td></tr>`).join("") + `</tbody></table>`;
+}
+
+function viewKlanten(all) {
+  const m = new Map();
+  for (const g of all) {
+    const k = g.klant.trim().toLowerCase();
+    if (!m.has(k)) m.set(k, { klant: g.klant, n: 0, bytes: 0, bad: 0, gewijzigd: 0, schijven: new Map() });
+    const r = m.get(k);
+    r.n++; r.bytes += g.bytes; r.gewijzigd = Math.max(r.gewijzigd, g.gewijzigd);
+    if (g.backup.key === "bad" || g.backup.key === "warn") r.bad++;
+    g.kopieen.forEach(c => r.schijven.set(c.schijf.uuid, c.schijf));
+  }
+  const list = sortBy([...m.values()].filter(r => has(r.klant)), { klant: r => r.klant, n: r => r.n, bytes: r => r.bytes, gewijzigd: r => r.gewijzigd });
+  if (!list.length) return `<div class="empty">Geen klanten gevonden.</div>`;
+  return `<table><thead><tr>${th("klant", "Klant")}${th("n", "Projecten", "num")}${th("bytes", "Totaal", "num")}${th("gewijzigd", "Laatst gewijzigd")}<th>Back-up</th><th>Schijven</th></tr></thead><tbody>` +
+    list.map(r => `<tr class="click" data-klant="${esc(r.klant)}"><td class="strong">${esc(r.klant)}</td>
+      <td class="num" data-l="Projecten">${r.n}</td><td class="num" data-l="Totaal">${size(r.bytes)}</td>
+      <td data-l="Gewijzigd">${ago(r.gewijzigd)}</td>
+      <td>${r.bad ? `<span class="pill bad">${r.bad} niet / verouderd</span>` : `<span class="pill ok">In orde</span>`}</td>
+      <td>${[...r.schijven.values()].map(driveTag).join("")}</td></tr>`).join("") + `</tbody></table>`;
+}
+
+function viewSchijven() {
+  const list = S.schijven.filter(d => has(d.naam, d.type, d.mac))
+    .sort((a, b) => b.verbonden - a.verbonden || a.type.localeCompare(b.type) || a.naam.localeCompare(b.naam, "nl"));
+  if (!list.length) return `<div class="empty">Nog geen schijven. Voeg er een toe via Schijven.app op een Mac.</div>`;
+  return `<div class="grid">` + list.map(d => {
+    const used = d.totaal ? 1 - d.vrij / d.totaal : 0;
+    return `<div class="card" data-schijf="${esc(d.uuid)}">
+      <h3><span class="dot ${d.verbonden ? "on" : ""}"></span>${esc(d.naam)}<span class="t">${d.type}</span></h3>
+      <div class="meter"><div class="${used > .9 ? "full" : ""}" style="width:${(used * 100).toFixed(1)}%"></div></div>
+      <div class="kv"><span><b>${d.totaal ? size(d.vrij) : "–"}</b> vrij</span><span>van ${d.totaal ? size(d.totaal) : "–"}</span></div>
+      <div class="kv"><span>Projecten</span><b>${(d.projecten || []).length}</b></div>
+      <div class="kv"><span>${d.verbonden ? "Verbonden met" : "Laatst aangesloten"}</span><b title="${full(d.gezien)}">${d.verbonden ? esc(d.mac) : ago(d.gezien) + (d.mac ? " · " + esc(d.mac) : "")}</b></div>
+      <div class="kv"><span>Laatste volledige scan</span><b title="${full(d.gescand)}">${ago(d.gescand)}</b></div></div>`;
+  }).join("") + `</div>`;
+}
+
+function render() {
+  const all = projecten();
+  document.querySelectorAll(".nav[data-view]").forEach(b => b.classList.toggle("on", b.dataset.view === S.view));
+  $("#title").textContent = { projecten: "Projecten", klanten: "Klanten", schijven: "Schijven" }[S.view];
+  $("#q").placeholder = { projecten: "Zoek project, klant of schijf", klanten: "Zoek klant", schijven: "Zoek schijf" }[S.view];
+  $("#cProj").textContent = all.length;
+  $("#cKlant").textContent = new Set(all.map(g => g.klant.trim().toLowerCase())).size;
+  $("#cSchijf").textContent = S.schijven.length;
+  $("#cBad").textContent = all.filter(g => g.backup.key === "bad").length;
+  $("#cWarn").textContent = all.filter(g => g.backup.key === "warn").length;
+  $("#tools").innerHTML = S.view === "projecten" ? tools(all) : "";
+  $("#tools").classList.toggle("hidden", S.view !== "projecten");
+  $("#out").innerHTML = S.view === "projecten" ? viewProjecten(all) : S.view === "klanten" ? viewKlanten(all) : viewSchijven();
+  for (const id of ["", "2"]) {
+    $("#liveDot" + id).classList.toggle("on", S.live);
+    $("#liveTxt" + id).textContent = S.live ? "Live" : "Verbinden…";
+  }
+}
+
+function go(view, extra = {}) {
+  Object.assign(S, { view, klant: null, schijf: null, status: "alle" }, extra);
+  S.sort = view === "klanten" ? { key: "klant", dir: 1 } : { key: "gewijzigd", dir: -1 };
+  $("#q").value = "";
+  render();
+}
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-view],[data-quick],[data-status],[data-type],[data-clear],[data-sort],[data-klant],[data-schijf]");
+  if (!t) return;
+  const d = t.dataset;
+  if (d.view) go(d.view);
+  else if (d.quick) go("projecten", { status: d.quick });
+  else if (d.status) { S.status = d.status; render(); }
+  else if (d.type) { S.type = d.type; render(); }
+  else if (d.clear) { S[d.clear] = null; render(); }
+  else if (d.sort) { S.sort = { key: d.sort, dir: S.sort.key === d.sort ? -S.sort.dir : (["project", "klant"].includes(d.sort) ? 1 : -1) }; render(); }
+  else if (d.klant) go("projecten", { klant: d.klant });
+  else if (d.schijf) go("projecten", { schijf: d.schijf });
+});
+$("#q").oninput = render;
+setInterval(render, 60000);  // "3 min geleden" bijwerken
+
+// ---- data ----
+const demo = new URLSearchParams(location.search).has("demo");
+const sb = demo ? null : supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+async function laad() {
+  const { data, error } = await sb.from("schijven").select("*");
+  if (!error) { S.schijven = data; render(); }
+}
+
+function start() {
+  $("#login").classList.add("hidden");
+  $("#app").classList.remove("hidden");
+  laad();
+  sb.channel("schijven").on("postgres_changes", { event: "*", schema: "public", table: "schijven" }, p => {
+    S.schijven = S.schijven.filter(d => d.uuid !== (p.new?.uuid || p.old?.uuid));
+    if (p.eventType !== "DELETE") S.schijven.push(p.new);
+    render();
+  }).subscribe(status => { S.live = status === "SUBSCRIBED"; render(); });
+}
+
+// iPhone verbreekt de live-verbinding op de achtergrond: bij terugkomen opnieuw ophalen
+document.addEventListener("visibilitychange", () => { if (!document.hidden && sb) laad(); });
+
+$("#loginForm").onsubmit = async e => {
+  e.preventDefault();
+  $("#loginErr").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("#email").value, password: $("#pw").value });
+  if (error) $("#loginErr").textContent = "Inloggen mislukt. Controleer e-mail en wachtwoord.";
+  else start();
+};
+$("#logout").onclick = async () => { await sb?.auth.signOut(); location.reload(); };
+
+if (demo) {
+  const now = Date.now() / 1000, iso = s => new Date((now - s) * 1000).toISOString();
+  const P = (klant, project, gb, daysAgo) => ({ klant, project, bytes: gb * 1e9, gewijzigd: now - daysAgo * 86400 });
+  S.schijven = [
+    { uuid: "a", naam: "#1 T7 2TB", type: "SSD", totaal: 2e12, vrij: 1.085e12, verbonden: true, mac: "MacBook-Pro", gezien: iso(30), gescand: iso(200),
+      projecten: [P("NAARDEN PRONKT", "MMS26137 | NAARDEN PRONKT 2026", 813.6, 0.2), P("Gemeente Hilversum", "Raadsfilm 2026", 212, 1), P("Brand X", "Campagne voorjaar", 96.4, 12)] },
+    { uuid: "b", naam: "#2 T7 2TB", type: "SSD", totaal: 2e12, vrij: 0.12e12, verbonden: false, mac: "Mac-Studio", gezien: iso(3 * 3600), gescand: iso(3 * 3600),
+      projecten: [P("Brand X", "Productvideo's", 640, 2), P("Rabobank", "Event Utrecht", 1120, 5)] },
+    { uuid: "c", naam: "BACKUP HDD 01", type: "HDD", totaal: 8e12, vrij: 3.2e12, verbonden: false, mac: "Mac-mini", gezien: iso(86400 * 3), gescand: iso(86400 * 3),
+      projecten: [P("NAARDEN PRONKT", "MMS26137 | NAARDEN PRONKT 2026", 700, 4), P("Brand X", "Campagne voorjaar", 96.4, 12), P("Brand X", "Productvideo's", 640, 4), P("Oud BV", "Jubileum 2023", 1500, 600)] },
+  ];
+  S.live = true;
+  $("#app").classList.remove("hidden");
+  render();
+} else {
+  sb.auth.getSession().then(({ data }) => data.session ? start() : $("#login").classList.remove("hidden"));
+}
+</script>
+</body>
+</html>
