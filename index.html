@@ -56,8 +56,9 @@ main { overflow:auto; min-width:0; }
 .live { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
 .dot { width:8px; height:8px; border-radius:50%; background:var(--line); flex:none; }
 .dot.on { background:var(--ok); box-shadow:0 0 0 3px var(--ok-soft); }
-.bar-tools { display:flex; flex-wrap:wrap; gap:6px; padding:12px 28px 0; }
-.chip { border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:4px 11px; font-size:13px; cursor:pointer; }
+.bar-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:12px 28px 0; }
+.hint { font-size:12px; color:var(--muted); margin-left:6px; }
+.chip { white-space:nowrap; border:1px solid var(--line); background:var(--panel); border-radius:999px; padding:4px 11px; font-size:13px; cursor:pointer; }
 .chip.on { background:var(--acc-soft); border-color:var(--acc); color:var(--acc); font-weight:600; }
 .chip.filter { background:var(--acc); color:#fff; border-color:var(--acc); }
 .content { padding:12px 28px 40px; }
@@ -100,7 +101,7 @@ td.proj { min-width:200px; }
 .more { background:none; border:0; color:var(--muted); cursor:pointer; padding:0 4px; font-size:16px; line-height:1; border-radius:5px; }
 .more:hover { color:var(--fg); background:var(--hover); }
 td .more { font-size:14px; margin-left:4px; opacity:.6; } td .more:hover { opacity:1; }
-#sortsel { font:inherit; font-size:13px; border:1px solid var(--line); border-radius:999px; padding:4px 10px; background:var(--panel); color:var(--fg); cursor:pointer; }
+#sortsel, #dsortsel { font:inherit; font-size:13px; border:1px solid var(--line); border-radius:999px; padding:4px 10px; background:var(--panel); color:var(--fg); cursor:pointer; }
 textarea { font:inherit; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--fg); width:100%; min-height:90px; resize:vertical; }
 .notitie { font-size:13px; color:var(--muted); margin-top:8px; font-style:italic; overflow-wrap:anywhere; }
 dialog { border:1px solid var(--line); border-radius:14px; background:var(--panel); color:var(--fg); padding:24px; width:min(380px, calc(100% - 32px)); }
@@ -130,6 +131,7 @@ dialog h3 { margin:0; font-size:17px; }
   .search { flex:1 1 100%; }
   .bar-tools { padding:10px 16px 0; overflow-x:auto; flex-wrap:nowrap; }
   .chip { flex:none; }
+  .hint { display:none; }
   .content { padding:10px 16px 24px; }
   table, tbody, tr, td { display:block; width:100%; }
   thead { display:none; }
@@ -353,9 +355,10 @@ const DSORT = {  // volgorde van de schijfkaarten; "eigen" = gesleept, gedeeld m
   gezien: (a, b) => b.verbonden - a.verbonden || new Date(b.gezien || 0) - new Date(a.gezien || 0),
   projecten: (a, b) => (b.projecten?.length || 0) - (a.projecten?.length || 0) || naam(a, b),
 };
-const toolsSchijven = () => [["eigen", "Eigen volgorde"], ["naam", "Naam"], ["vrij", "Meeste ruimte vrij"], ["gezien", "Laatst aangesloten"], ["projecten", "Meeste projecten"]]
-  .map(([k, l]) => `<button class="chip ${S.dsort === k ? "on" : ""}" data-dsort="${k}">${l}</button>`).join("") +
-  (S.dsort === "eigen" ? `<span class="muted" style="font-size:12px;align-self:center;margin-left:6px">Sleep kaarten om de volgorde te wijzigen</span>` : "");
+const toolsSchijven = () => `<select id="dsortsel" aria-label="Sorteer schijven">` +
+  [["eigen", "Eigen volgorde"], ["naam", "Naam"], ["vrij", "Meeste ruimte vrij"], ["gezien", "Laatst aangesloten"], ["projecten", "Meeste projecten"]]
+  .map(([k, l]) => `<option value="${k}" ${S.dsort === k ? "selected" : ""}>${l}</option>`).join("") + `</select>` +
+  (S.dsort === "eigen" ? `<span class="hint">Sleep kaarten om de volgorde te wijzigen</span>` : "");
 
 // Eén zoekbalk: zoekt tegelijk in schijven, klanten en projecten
 function viewZoek(all) {
@@ -392,12 +395,11 @@ function go(view, extra = {}) {
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-pnotitie],[data-beheer],[data-dsort],[data-view],[data-quick],[data-status],[data-type],[data-clear],[data-sort],[data-klant],[data-schijf]");
+  const t = e.target.closest("[data-pnotitie],[data-beheer],[data-view],[data-quick],[data-status],[data-type],[data-clear],[data-sort],[data-klant],[data-schijf]");
   if (!t) return;
   const d = t.dataset;
   if (d.pnotitie) projectNotitie(d.pnotitie);
   else if (d.beheer) beheer(d.beheer);
-  else if (d.dsort) { S.dsort = d.dsort; try { localStorage.setItem("schijvenSort", d.dsort); } catch {} render(); }
   else if (d.view) go(d.view);
   else if (d.quick) go("projecten", { status: d.quick });
   else if (d.status) { S.status = d.status; render(); }
@@ -409,6 +411,7 @@ document.addEventListener("click", e => {
 });
 $("#q").oninput = render;
 document.addEventListener("change", e => {
+  if (e.target.id === "dsortsel") { S.dsort = e.target.value; try { localStorage.setItem("schijvenSort", S.dsort); } catch {} render(); }
   if (e.target.id === "sortsel" && e.target.value) { const [key, dir] = e.target.value.split(":"); S.sort = { key, dir: +dir }; render(); }
 });
 // In de Mac-app (Schijven.app) opent deze knop het native "Schijf toevoegen"-venster
