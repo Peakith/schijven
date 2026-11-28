@@ -73,7 +73,8 @@ tr:last-child td { border-bottom:0; }
 tbody tr:hover { background:var(--hover); }
 tr.click { cursor:pointer; }
 .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.strong { font-weight:600; overflow-wrap:anywhere; }
+.strong { font-weight:600; overflow-wrap:break-word; }
+td.proj { min-width:200px; }
 .muted { color:var(--muted); }
 .pill { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; padding:3px 9px; border-radius:999px; white-space:nowrap; }
 .pill.ok { background:var(--ok-soft); color:var(--ok); } .pill.warn { background:var(--warn-soft); color:var(--warn); }
@@ -98,6 +99,9 @@ tr.click { cursor:pointer; }
 .card.over { border-color:var(--acc); box-shadow:0 0 0 2px var(--acc-soft); }
 .more { background:none; border:0; color:var(--muted); cursor:pointer; padding:0 4px; font-size:16px; line-height:1; border-radius:5px; }
 .more:hover { color:var(--fg); background:var(--hover); }
+td .more { font-size:14px; margin-left:4px; opacity:.6; } td .more:hover { opacity:1; }
+#sortsel { font:inherit; font-size:13px; border:1px solid var(--line); border-radius:999px; padding:4px 10px; background:var(--panel); color:var(--fg); cursor:pointer; }
+textarea { font:inherit; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--fg); width:100%; min-height:90px; resize:vertical; }
 .notitie { font-size:13px; color:var(--muted); margin-top:8px; font-style:italic; overflow-wrap:anywhere; }
 dialog { border:1px solid var(--line); border-radius:14px; background:var(--panel); color:var(--fg); padding:24px; width:min(380px, calc(100% - 32px)); }
 dialog::backdrop { background:rgba(0,0,0,.35); }
@@ -186,13 +190,23 @@ dialog h3 { margin:0; font-size:17px; }
   </form>
 </dialog>
 
+<dialog id="pNotitie">
+  <form method="dialog" id="pForm">
+    <h3 id="pNaam"></h3>
+    <label>Notitie <textarea id="pTekst" maxlength="1000" placeholder="Bijv. eindversie geleverd, ruwe footage mag weg"></textarea></label>
+    <div class="err" id="pErr" role="alert"></div>
+    <div class="knoppen"><button type="button" class="btn2 rood" id="pWeg">Wissen</button>
+      <button type="button" class="btn2" id="pAnnuleer">Annuleren</button><button class="btn" style="padding:9px 16px">Opslaan</button></div>
+  </form>
+</dialog>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 // Publieke gegevens van het Supabase-project (de anon-sleutel is bedoeld om in de browser te staan; RLS beschermt de data).
 const SUPABASE_URL = "https://mapvkwjqyweskagyyjmw.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1hcHZrd2pxeXdlc2thZ3l5am13Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3NzEwNDMsImV4cCI6MjExMTM0NzA0M30.Xf_7h87Ut5cWL14bEoko7Uo6ksR0JpgJeDf6oFY7F0Q";
 
-const S = { schijven: [], view: "schijven", status: "alle", type: "alle", klant: null, schijf: null, sort: { key: "gewijzigd", dir: -1 }, live: false, dsort: "eigen" };
+const S = { schijven: [], view: "schijven", status: "alle", type: "alle", klant: null, schijf: null, sort: { key: "gewijzigd", dir: -1 }, live: false, dsort: "eigen", notities: {} };
 try { S.dsort = localStorage.getItem("schijvenSort") || "eigen"; } catch {}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
@@ -231,7 +245,7 @@ function projecten() {
     if (!map.has(key)) map.set(key, { klant: p.klant, project: p.project, kopieen: [] });
     map.get(key).kopieen.push({ ...p, schijf: d });
   }
-  return [...map.values()].map(g => ({ ...g,
+  return [...map.entries()].map(([key, g]) => ({ ...g, key, notitie: S.notities[key] || "",
     bytes: Math.max(...g.kopieen.map(k => k.bytes)),
     gewijzigd: Math.max(...g.kopieen.map(k => k.gewijzigd)),
     backup: backup(g.kopieen) }));
@@ -249,11 +263,22 @@ function sortBy(list, getters) {
 }
 const th = (key, label, cls = "") => `<th data-sort="${key}" class="${cls}">${label} ${S.sort.key === key ? `<span class="arrow">${S.sort.dir > 0 ? "↑" : "↓"}</span>` : ""}</th>`;
 
+const SORTEER = {
+  projecten: [["gewijzigd:-1", "Laatst gewijzigd"], ["gewijzigd:1", "Langst niet gewijzigd"], ["bytes:-1", "Grootste eerst"], ["bytes:1", "Kleinste eerst"],
+    ["project:1", "Project A–Z"], ["project:-1", "Project Z–A"], ["klant:1", "Klant A–Z"], ["backup:1", "Back-up: problemen eerst"]],
+  klanten: [["klant:1", "Klant A–Z"], ["klant:-1", "Klant Z–A"], ["gewijzigd:-1", "Laatst gewijzigd"], ["bytes:-1", "Meeste data"], ["n:-1", "Meeste projecten"]],
+};
+function sortKeuze() {  // ook op iPhone, waar de kolomkoppen verborgen zijn
+  const cur = S.sort.key + ":" + S.sort.dir, opts = SORTEER[S.view];
+  return `<select id="sortsel" aria-label="Sorteer">${opts.some(([v]) => v === cur) ? "" : `<option value="" selected>Sorteer…</option>`}` +
+    opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`).join("") + `</select>`;
+}
+
 function tools(all) {
   const counts = { alle: all.length };
   for (const g of all) counts[g.backup.key] = (counts[g.backup.key] || 0) + 1;
   const st = [["alle", "Alle"], ["bad", "Niet geback-upt"], ["warn", "Niet volledig"], ["ok", "Geback-upt"], ["archief", "Alleen HDD"]];
-  let h = st.map(([k, l]) => `<button class="chip ${S.status === k ? "on" : ""}" data-status="${k}">${l} ${counts[k] || 0}</button>`).join("");
+  let h = sortKeuze() + `<span style="width:8px"></span>` + st.map(([k, l]) => `<button class="chip ${S.status === k ? "on" : ""}" data-status="${k}">${l} ${counts[k] || 0}</button>`).join("");
   h += `<span style="width:8px"></span>` + ["alle", "SSD", "HDD"].map(t => `<button class="chip ${S.type === t ? "on" : ""}" data-type="${t}">${t === "alle" ? "Alle schijven" : "Op " + t}</button>`).join("");
   if (S.klant) h += `<button class="chip filter" data-clear="klant">Klant: ${esc(S.klant)} ✕</button>`;
   if (S.schijf) h += `<button class="chip filter" data-clear="schijf">Schijf: ${esc(S.schijven.find(d => d.uuid === S.schijf)?.naam)} ✕</button>`;
@@ -266,11 +291,11 @@ function viewProjecten(all, filters = true) {
     (S.type === "alle" || g.kopieen.some(k => k.schijf.type === S.type)) &&
     (!S.klant || g.klant.toLowerCase() === S.klant.toLowerCase()) &&
     (!S.schijf || g.kopieen.some(k => k.schijf.uuid === S.schijf))) &&
-    has(g.project, g.klant, ...g.kopieen.map(k => k.schijf.naam)));
-  sortBy(list, { project: g => g.project, klant: g => g.klant, bytes: g => g.bytes, gewijzigd: g => g.gewijzigd, backup: g => g.backup.txt });
+    has(g.project, g.klant, g.notitie, ...g.kopieen.map(k => k.schijf.naam)));
+  sortBy(list, { project: g => g.project, klant: g => g.klant, bytes: g => g.bytes, gewijzigd: g => g.gewijzigd, backup: g => ({ bad: 0, warn: 1, ok: 2, archief: 3 })[g.backup.key] });
   if (!list.length) return `<div class="empty">Geen projecten gevonden.</div>`;
   return `<table><thead><tr>${th("project", "Project")}${th("klant", "Klant")}${th("bytes", "Grootte", "num")}${th("gewijzigd", "Laatst gewijzigd")}${th("backup", "Back-up")}<th>Schijven</th></tr></thead><tbody>` +
-    list.map(g => `<tr><td class="strong">${esc(g.project)}</td><td data-l="Klant">${esc(g.klant)}</td>
+    list.map(g => `<tr><td class="proj"><span class="strong">${esc(g.project)}</span><button class="more" data-pnotitie="${esc(g.key)}" title="Notitie" aria-label="Notitie bij ${esc(g.project)}">✎</button>${g.notitie ? `<div class="notitie">${esc(g.notitie)}</div>` : ""}</td><td data-l="Klant">${esc(g.klant)}</td>
       <td class="num" data-l="Grootte">${size(g.bytes)}</td><td data-l="Gewijzigd" title="${full(g.gewijzigd)}">${ago(g.gewijzigd)}</td>
       <td>${pill(g.backup)}</td><td>${g.kopieen.map(k => driveTag(k.schijf)).join("")}</td></tr>`).join("") + `</tbody></table>`;
 }
@@ -350,8 +375,8 @@ function render() {
   $("#cSchijf").textContent = S.schijven.length;
   $("#cBad").textContent = all.filter(g => g.backup.key === "bad").length;
   $("#cWarn").textContent = all.filter(g => g.backup.key === "warn").length;
-  $("#tools").innerHTML = zoek ? "" : S.view === "projecten" ? tools(all) : S.view === "schijven" ? toolsSchijven() : "";
-  $("#tools").classList.toggle("hidden", zoek || S.view === "klanten");
+  $("#tools").innerHTML = zoek ? "" : S.view === "projecten" ? tools(all) : S.view === "schijven" ? toolsSchijven() : sortKeuze();
+  $("#tools").classList.toggle("hidden", zoek);
   $("#out").innerHTML = zoek ? viewZoek(all) : S.view === "projecten" ? viewProjecten(all) : S.view === "klanten" ? viewKlanten(all) : viewSchijven(all);
   for (const id of ["", "2"]) {
     $("#liveDot" + id).classList.toggle("on", S.live);
@@ -367,10 +392,11 @@ function go(view, extra = {}) {
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-beheer],[data-dsort],[data-view],[data-quick],[data-status],[data-type],[data-clear],[data-sort],[data-klant],[data-schijf]");
+  const t = e.target.closest("[data-pnotitie],[data-beheer],[data-dsort],[data-view],[data-quick],[data-status],[data-type],[data-clear],[data-sort],[data-klant],[data-schijf]");
   if (!t) return;
   const d = t.dataset;
-  if (d.beheer) beheer(d.beheer);
+  if (d.pnotitie) projectNotitie(d.pnotitie);
+  else if (d.beheer) beheer(d.beheer);
   else if (d.dsort) { S.dsort = d.dsort; try { localStorage.setItem("schijvenSort", d.dsort); } catch {} render(); }
   else if (d.view) go(d.view);
   else if (d.quick) go("projecten", { status: d.quick });
@@ -382,6 +408,9 @@ document.addEventListener("click", e => {
   else if (d.schijf) go("projecten", { schijf: d.schijf });
 });
 $("#q").oninput = render;
+document.addEventListener("change", e => {
+  if (e.target.id === "sortsel" && e.target.value) { const [key, dir] = e.target.value.split(":"); S.sort = { key, dir: +dir }; render(); }
+});
 // In de Mac-app (Schijven.app) opent deze knop het native "Schijf toevoegen"-venster
 const inApp = !!window.webkit?.messageHandlers?.schijven;
 $("#add").onclick = () => window.webkit.messageHandlers.schijven.postMessage("toevoegen");
@@ -414,6 +443,30 @@ document.addEventListener("dragend", async () => {
   const res = await Promise.all(wijzig.map(([d, i]) => sb.from("schijven").update({ volgorde: i }).eq("uuid", d.uuid)));
   if (res.some(r => r.error)) laad();  // opslaan mislukt: terug naar wat in de database staat
 });
+
+// ---- notitie per project (eigen tabel, de scanner raakt hem niet) ----
+let pKey = null;
+function projectNotitie(key) {
+  const g = projecten().find(g => g.key === key);
+  if (!g) return;
+  pKey = key;
+  $("#pNaam").textContent = g.project;
+  $("#pTekst").value = g.notitie;
+  $("#pErr").textContent = "";
+  $("#pNotitie").showModal();
+}
+async function bewaarNotitie(tekst) {
+  if (sb) {
+    const { error } = tekst ? await sb.from("notities").upsert({ sleutel: pKey, tekst, gewijzigd: new Date().toISOString() })
+                            : await sb.from("notities").delete().eq("sleutel", pKey);
+    if (error) { $("#pErr").textContent = "Opslaan mislukt: " + error.message; return; }
+  }
+  if (tekst) S.notities[pKey] = tekst; else delete S.notities[pKey];
+  $("#pNotitie").close(); render();
+}
+$("#pForm").onsubmit = e => { e.preventDefault(); bewaarNotitie($("#pTekst").value.trim()); };
+$("#pWeg").onclick = () => bewaarNotitie("");
+$("#pAnnuleer").onclick = () => $("#pNotitie").close();
 
 // ---- schijf beheren: type, notitie, verwijderen ----
 let bezig = null;
@@ -448,7 +501,8 @@ const demo = new URLSearchParams(location.search).has("demo");
 const sb = demo ? null : supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 
 async function laad() {
-  const { data, error } = await sb.from("schijven").select("*");
+  const [{ data, error }, n] = await Promise.all([sb.from("schijven").select("*"), sb.from("notities").select("sleutel,tekst")]);
+  if (!n.error) S.notities = Object.fromEntries(n.data.map(r => [r.sleutel, r.tekst]));
   if (!error) { S.schijven = data; render(); }
 }
 
@@ -459,6 +513,9 @@ function start() {
   sb.channel("schijven").on("postgres_changes", { event: "*", schema: "public", table: "schijven" }, p => {
     S.schijven = S.schijven.filter(d => d.uuid !== (p.new?.uuid || p.old?.uuid));
     if (p.eventType !== "DELETE") S.schijven.push(p.new);
+    render();
+  }).on("postgres_changes", { event: "*", schema: "public", table: "notities" }, p => {
+    if (p.eventType === "DELETE") delete S.notities[p.old.sleutel]; else S.notities[p.new.sleutel] = p.new.tekst;
     render();
   }).subscribe(status => { S.live = status === "SUBSCRIBED"; render(); });
 }
@@ -486,6 +543,7 @@ if (demo) {
     { uuid: "c", naam: "BACKUP HDD 01", type: "HDD", totaal: 8e12, vrij: 3.2e12, verbonden: false, mac: "Mac-mini", gezien: iso(86400 * 3), gescand: iso(86400 * 3),
       projecten: [P("NAARDEN PRONKT", "MMS26137 | NAARDEN PRONKT 2026", 700, 4), P("Brand X", "Campagne voorjaar", 96.4, 12), P("Brand X", "Productvideo's", 640, 4), P("Oud BV", "Jubileum 2023", 1500, 600)] },
   ];
+  S.notities = { "brand x|productvideo's": "Eindversie geleverd, ruwe footage mag na 1 maart weg." };
   S.live = true;
   $("#app").classList.remove("hidden");
   render();
