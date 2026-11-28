@@ -93,6 +93,24 @@ tr.click { cursor:pointer; }
 .meter div.full { background:var(--bad); }
 .kv { display:flex; justify-content:space-between; gap:8px; font-size:13px; color:var(--muted); margin-top:4px; }
 .kv b { color:var(--fg); font-weight:500; }
+.card[draggable=true] { cursor:grab; }
+.card.drag { opacity:.4; }
+.card.over { border-color:var(--acc); box-shadow:0 0 0 2px var(--acc-soft); }
+.more { background:none; border:0; color:var(--muted); cursor:pointer; padding:0 4px; font-size:16px; line-height:1; border-radius:5px; }
+.more:hover { color:var(--fg); background:var(--hover); }
+.notitie { font-size:13px; color:var(--muted); margin-top:8px; font-style:italic; overflow-wrap:anywhere; }
+dialog { border:1px solid var(--line); border-radius:14px; background:var(--panel); color:var(--fg); padding:24px; width:min(380px, calc(100% - 32px)); }
+dialog::backdrop { background:rgba(0,0,0,.35); }
+dialog form { display:grid; gap:14px; }
+dialog h3 { margin:0; font-size:17px; }
+.seg { display:flex; gap:6px; }
+.seg label { flex:1; display:block; text-align:center; border:1px solid var(--line); border-radius:8px; padding:8px; cursor:pointer; color:var(--fg); font-size:14px; }
+.seg input { position:absolute; opacity:0; width:0; }
+.seg label:has(input:checked) { background:var(--acc-soft); border-color:var(--acc); color:var(--acc); font-weight:600; }
+.knoppen { display:flex; gap:8px; align-items:center; }
+.btn2 { background:none; border:1px solid var(--line); border-radius:8px; padding:9px 14px; cursor:pointer; }
+.btn2.rood { color:var(--bad); margin-right:auto; }
+.btn2.rood.zeker { background:var(--bad); color:#fff; border-color:var(--bad); }
 .empty { padding:48px 16px; text-align:center; color:var(--muted); }
 .kop { font-size:13px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:22px 0 10px; }
 .kop:first-child { margin-top:8px; }
@@ -156,13 +174,26 @@ tr.click { cursor:pointer; }
   </main>
 </div>
 
+<dialog id="beheer">
+  <form method="dialog" id="beheerForm">
+    <h3 id="bNaam"></h3>
+    <p class="muted" style="margin:-8px 0 0;font-size:12px">De naam wijzig je door de schijf in Finder te hernoemen.</p>
+    <div class="seg"><label><input type="radio" name="type" value="SSD"> SSD · werkschijf</label><label><input type="radio" name="type" value="HDD"> HDD · back-up</label></div>
+    <label>Notitie <input id="bNotitie" maxlength="200" placeholder="Bijv. kast 2, bij klant, defect"></label>
+    <div class="err" id="bErr" role="alert"></div>
+    <div class="knoppen"><button type="button" class="btn2 rood" id="bWeg">Verwijderen</button>
+      <button type="button" class="btn2" id="bAnnuleer">Annuleren</button><button class="btn" id="bOpslaan" style="padding:9px 16px">Opslaan</button></div>
+  </form>
+</dialog>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 // Publieke gegevens van het Supabase-project (de anon-sleutel is bedoeld om in de browser te staan; RLS beschermt de data).
 const SUPABASE_URL = "https://mapvkwjqyweskagyyjmw.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1hcHZrd2pxeXdlc2thZ3l5am13Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3NzEwNDMsImV4cCI6MjExMTM0NzA0M30.Xf_7h87Ut5cWL14bEoko7Uo6ksR0JpgJeDf6oFY7F0Q";
 
-const S = { schijven: [], view: "schijven", status: "alle", type: "alle", klant: null, schijf: null, sort: { key: "gewijzigd", dir: -1 }, live: false };
+const S = { schijven: [], view: "schijven", status: "alle", type: "alle", klant: null, schijf: null, sort: { key: "gewijzigd", dir: -1 }, live: false, dsort: "eigen" };
+try { S.dsort = localStorage.getItem("schijvenSort") || "eigen"; } catch {}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const size = b => b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? Math.round(b / 1e6) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
@@ -265,7 +296,8 @@ function viewKlanten(all) {
 }
 
 function viewSchijven(all) {
-  const list = S.schijven.filter(d => has(d.naam, d.type, d.mac));
+  const list = S.schijven.filter(d => has(d.naam, d.type, d.mac, d.notitie || ""));
+  const slepen = S.dsort === "eigen" && !q();
   if (!list.length) return q() ? "" : `<div class="empty">Nog geen schijven. Voeg er een toe met de Schijven-app op een Mac.</div>`;
   const card = d => {
     const used = d.totaal ? 1 - d.vrij / d.totaal : 0;
@@ -274,19 +306,31 @@ function viewSchijven(all) {
     const status = d.type !== "SSD" ? "" : bad || warn
       ? `<div class="kv"><span>Back-up</span><span>${bad ? `<span class="pill bad">${bad} niet</span> ` : ""}${warn ? `<span class="pill warn">${warn} niet volledig</span>` : ""}</span></div>`
       : `<div class="kv"><span>Back-up</span><span class="pill ok">Alles geback-upt</span></div>`;
-    return `<div class="card" data-schijf="${esc(d.uuid)}">
-      <h3><span class="dot ${d.verbonden ? "on" : ""}"></span>${esc(d.naam)}<span class="t">${d.type}</span></h3>
+    return `<div class="card" data-schijf="${esc(d.uuid)}" ${slepen ? 'draggable="true"' : ""}>
+      <h3><span class="dot ${d.verbonden ? "on" : ""}"></span>${esc(d.naam)}<span class="t">${d.type}</span><button class="more" data-beheer="${esc(d.uuid)}" title="Schijf beheren" aria-label="Beheer ${esc(d.naam)}">⋯</button></h3>
       <div class="meter"><div class="${used > .9 ? "full" : ""}" style="width:${(used * 100).toFixed(1)}%"></div></div>
       <div class="kv"><span><b>${d.totaal ? size(d.vrij) : "–"}</b> vrij</span><span>van ${d.totaal ? size(d.totaal) : "–"}</span></div>
       <div class="kv"><span>Projecten</span><b>${mine.length}</b></div>${status}
       <div class="kv"><span>${d.verbonden ? "Verbonden met" : "Laatst aangesloten"}</span><b title="${full(d.gezien)}">${d.verbonden ? esc(d.mac) : ago(d.gezien) + (d.mac ? " · " + esc(d.mac) : "")}</b></div>
-      <div class="kv"><span>Laatste volledige scan</span><b title="${full(d.gescand)}">${ago(d.gescand)}</b></div></div>`;
+      <div class="kv"><span>Laatste volledige scan</span><b title="${full(d.gescand)}">${ago(d.gescand)}</b></div>${d.notitie ? `<div class="notitie">${esc(d.notitie)}</div>` : ""}</div>`;
   };
   return [["SSD", "SSD · werkschijven"], ["HDD", "HDD · back-up en archief"]].map(([t, kop]) => {
-    const group = list.filter(d => d.type === t).sort((a, b) => b.verbonden - a.verbonden || a.naam.localeCompare(b.naam, "nl"));
-    return group.length ? `<div class="kop">${kop} <span>${group.length}</span></div><div class="grid">${group.map(card).join("")}</div>` : "";
+    const group = list.filter(d => d.type === t).sort(DSORT[S.dsort] || DSORT.eigen);
+    return group.length ? `<div class="kop">${kop} <span>${group.length}</span></div><div class="grid" data-groep="${t}">${group.map(card).join("")}</div>` : "";
   }).join("");
 }
+
+const naam = (a, b) => a.naam.localeCompare(b.naam, "nl", { numeric: true });
+const DSORT = {  // volgorde van de schijfkaarten; "eigen" = gesleept, gedeeld met het team
+  eigen: (a, b) => (a.volgorde ?? 1e9) - (b.volgorde ?? 1e9) || naam(a, b),
+  naam,
+  vrij: (a, b) => (b.vrij || 0) - (a.vrij || 0),
+  gezien: (a, b) => b.verbonden - a.verbonden || new Date(b.gezien || 0) - new Date(a.gezien || 0),
+  projecten: (a, b) => (b.projecten?.length || 0) - (a.projecten?.length || 0) || naam(a, b),
+};
+const toolsSchijven = () => [["eigen", "Eigen volgorde"], ["naam", "Naam"], ["vrij", "Meeste ruimte vrij"], ["gezien", "Laatst aangesloten"], ["projecten", "Meeste projecten"]]
+  .map(([k, l]) => `<button class="chip ${S.dsort === k ? "on" : ""}" data-dsort="${k}">${l}</button>`).join("") +
+  (S.dsort === "eigen" ? `<span class="muted" style="font-size:12px;align-self:center;margin-left:6px">Sleep kaarten om de volgorde te wijzigen</span>` : "");
 
 // Eén zoekbalk: zoekt tegelijk in schijven, klanten en projecten
 function viewZoek(all) {
@@ -306,8 +350,8 @@ function render() {
   $("#cSchijf").textContent = S.schijven.length;
   $("#cBad").textContent = all.filter(g => g.backup.key === "bad").length;
   $("#cWarn").textContent = all.filter(g => g.backup.key === "warn").length;
-  $("#tools").innerHTML = S.view === "projecten" && !zoek ? tools(all) : "";
-  $("#tools").classList.toggle("hidden", S.view !== "projecten" || zoek);
+  $("#tools").innerHTML = zoek ? "" : S.view === "projecten" ? tools(all) : S.view === "schijven" ? toolsSchijven() : "";
+  $("#tools").classList.toggle("hidden", zoek || S.view === "klanten");
   $("#out").innerHTML = zoek ? viewZoek(all) : S.view === "projecten" ? viewProjecten(all) : S.view === "klanten" ? viewKlanten(all) : viewSchijven(all);
   for (const id of ["", "2"]) {
     $("#liveDot" + id).classList.toggle("on", S.live);
@@ -323,10 +367,12 @@ function go(view, extra = {}) {
 }
 
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-view],[data-quick],[data-status],[data-type],[data-clear],[data-sort],[data-klant],[data-schijf]");
+  const t = e.target.closest("[data-beheer],[data-dsort],[data-view],[data-quick],[data-status],[data-type],[data-clear],[data-sort],[data-klant],[data-schijf]");
   if (!t) return;
   const d = t.dataset;
-  if (d.view) go(d.view);
+  if (d.beheer) beheer(d.beheer);
+  else if (d.dsort) { S.dsort = d.dsort; try { localStorage.setItem("schijvenSort", d.dsort); } catch {} render(); }
+  else if (d.view) go(d.view);
   else if (d.quick) go("projecten", { status: d.quick });
   else if (d.status) { S.status = d.status; render(); }
   else if (d.type) { S.type = d.type; render(); }
@@ -339,7 +385,63 @@ $("#q").oninput = render;
 // In de Mac-app (Schijven.app) opent deze knop het native "Schijf toevoegen"-venster
 const inApp = !!window.webkit?.messageHandlers?.schijven;
 $("#add").onclick = () => window.webkit.messageHandlers.schijven.postMessage("toevoegen");
-setInterval(render, 60000);  // "3 min geleden" bijwerken
+setInterval(render, 60000);
+
+// ---- eigen volgorde: kaarten slepen binnen SSD of HDD ----
+let sleep = null;
+document.addEventListener("dragstart", e => {
+  const c = e.target.closest?.(".card[draggable]");
+  if (!c) return;
+  sleep = c; c.classList.add("drag");
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", c.dataset.schijf);
+});
+document.addEventListener("dragover", e => {
+  const c = e.target.closest?.(".card[draggable]");
+  if (!sleep || !c || c === sleep || c.parentNode !== sleep.parentNode) return;
+  e.preventDefault();
+  const r = c.getBoundingClientRect(), na = e.clientX > r.left + r.width / 2 || e.clientY > r.bottom - 8;
+  c.parentNode.insertBefore(sleep, na ? c.nextSibling : c);
+});
+document.addEventListener("dragend", async () => {
+  if (!sleep) return;
+  const kaarten = [...sleep.parentNode.children];
+  sleep.classList.remove("drag"); sleep = null;
+  const wijzig = kaarten.map((c, i) => [S.schijven.find(d => d.uuid === c.dataset.schijf), i]).filter(([d, i]) => d && d.volgorde !== i);
+  wijzig.forEach(([d, i]) => d.volgorde = i);
+  render();
+  if (!sb || !wijzig.length) return;
+  const res = await Promise.all(wijzig.map(([d, i]) => sb.from("schijven").update({ volgorde: i }).eq("uuid", d.uuid)));
+  if (res.some(r => r.error)) laad();  // opslaan mislukt: terug naar wat in de database staat
+});
+
+// ---- schijf beheren: type, notitie, verwijderen ----
+let bezig = null;
+function beheer(uuid) {
+  bezig = S.schijven.find(d => d.uuid === uuid);
+  if (!bezig) return;
+  $("#bNaam").textContent = bezig.naam;
+  $("#beheerForm").elements.type.value = bezig.type;
+  $("#bNotitie").value = bezig.notitie || "";
+  $("#bErr").textContent = "";
+  $("#bWeg").classList.remove("zeker"); $("#bWeg").textContent = "Verwijderen";
+  $("#beheer").showModal();
+}
+async function bewaar(wijziging) {
+  if (sb) {
+    const { error } = wijziging ? await sb.from("schijven").update(wijziging).eq("uuid", bezig.uuid)
+                                : await sb.from("schijven").delete().eq("uuid", bezig.uuid);
+    if (error) { $("#bErr").textContent = "Opslaan mislukt: " + error.message; return; }
+  }
+  S.schijven = wijziging ? S.schijven.map(d => d.uuid === bezig.uuid ? { ...d, ...wijziging } : d) : S.schijven.filter(d => d.uuid !== bezig.uuid);
+  $("#beheer").close(); render();
+}
+$("#beheerForm").onsubmit = e => { e.preventDefault(); bewaar({ type: e.target.elements.type.value, notitie: $("#bNotitie").value.trim() || null }); };
+$("#bAnnuleer").onclick = () => $("#beheer").close();
+$("#bWeg").onclick = () => {  // twee keer klikken i.p.v. confirm(): dat werkt niet in de Mac-app
+  if (!$("#bWeg").classList.contains("zeker")) { $("#bWeg").classList.add("zeker"); $("#bWeg").textContent = "Zeker? Klik nogmaals"; return; }
+  bewaar(null);
+};  // "3 min geleden" bijwerken
 
 // ---- data ----
 const demo = new URLSearchParams(location.search).has("demo");
