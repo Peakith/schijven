@@ -234,24 +234,37 @@ function backup(kopieen) {
   if (!ssd.length) return { cls: "info", key: "archief", txt: "Alleen HDD" };
   if (!hdd.length) return { cls: "bad", key: "bad", txt: "Niet geback-upt" };
   const bytes = Math.max(...ssd.map(k => k.bytes)), changed = Math.max(...ssd.map(k => k.gewijzigd));
-  const good = hdd.filter(k => k.bytes >= bytes && k.gewijzigd >= changed - 2);  // 2 s: grove tijdstempels op exFAT
+  // Exact evenveel bytes = gelijk, ook bij een nieuwere datum: die verandert al als je op de SSD een map opent.
+  // shortcut: mist een bestand dat wijzigt maar even groot blijft; dan bestandslijsten vergelijken in de scanner.
+  const good = hdd.filter(k => k.bytes === bytes || k.bytes >= bytes && k.gewijzigd >= changed - 2);  // 2 s: grove tijdstempels op exFAT
   if (good.length) return { cls: "ok", key: "ok", txt: "Geback-upt", why: "Laatst gecontroleerd " + ago(Math.max(...good.map(k => sec(k.schijf.gescand)))) };
   const most = Math.max(...hdd.map(k => k.bytes));
   return { cls: "warn", key: "warn", txt: "Back-up niet volledig",
     why: most < bytes ? size(bytes - most) + " nog niet op HDD" : "Nieuwe of gewijzigde bestanden op SSD sinds back-up" };
 }
 
+// Zelfde inhoud onder een andere mapnaam ("YES DIPLOMA" en "DIPLOMA") telt als één project: exact evenveel bytes en dezelfde datum.
+const zelfde = (a, b) => a.bytes > 1e6 && a.bytes === b.bytes && Math.abs(a.gewijzigd - b.gewijzigd) <= 2;
+
 function projecten() {
-  const map = new Map();
-  for (const d of S.schijven) for (const p of d.projecten || []) {
+  const groepen = [], opNaam = new Map();
+  // SSD eerst en vaste volgorde: de naam op de werkschijf wint en wisselt niet bij een live update
+  const schijven = [...S.schijven].sort((a, b) => (b.type === "SSD") - (a.type === "SSD") || (a.uuid < b.uuid ? -1 : 1));
+  for (const d of schijven) for (const p of d.projecten || []) {
     const key = (p.klant + "|" + p.project).trim().toLowerCase();
-    if (!map.has(key)) map.set(key, { klant: p.klant, project: p.project, kopieen: [] });
-    map.get(key).kopieen.push({ ...p, schijf: d });
+    let g = opNaam.get(key) || groepen.find(g => g.kopieen.some(k => zelfde(k, p)) && !g.kopieen.some(k => k.schijf.uuid === d.uuid));
+    if (!g) groepen.push(g = { klant: p.klant, project: p.project, keys: [], kopieen: [] });
+    if (!g.keys.includes(key)) g.keys.push(key);
+    opNaam.set(key, g);
+    g.kopieen.push({ ...p, schijf: d });
   }
-  return [...map.entries()].map(([key, g]) => ({ ...g, key, notitie: S.notities[key] || "",
-    bytes: Math.max(...g.kopieen.map(k => k.bytes)),
-    gewijzigd: Math.max(...g.kopieen.map(k => k.gewijzigd)),
-    backup: backup(g.kopieen) }));
+  return groepen.map(g => {
+    const key = g.keys.find(k => S.notities[k]) || g.keys[0];  // notitie kan onder een van de namen staan
+    return { ...g, key, notitie: S.notities[key] || "",
+      bytes: Math.max(...g.kopieen.map(k => k.bytes)),
+      gewijzigd: Math.max(...g.kopieen.map(k => k.gewijzigd)),
+      backup: backup(g.kopieen) };
+  });
 }
 
 const q = () => $("#q").value.trim().toLowerCase();
@@ -294,7 +307,7 @@ function viewProjecten(all, filters = true) {
     (S.type === "alle" || g.kopieen.some(k => k.schijf.type === S.type)) &&
     (!S.klant || g.klant.toLowerCase() === S.klant.toLowerCase()) &&
     (!S.schijf || g.kopieen.some(k => k.schijf.uuid === S.schijf))) &&
-    has(g.project, g.klant, g.notitie, ...g.kopieen.map(k => k.schijf.naam)));
+    has(g.project, g.klant, g.notitie, ...g.keys, ...g.kopieen.map(k => k.schijf.naam)));
   sortBy(list, { project: g => g.project, klant: g => g.klant, bytes: g => g.bytes, gewijzigd: g => g.gewijzigd, backup: g => ({ bad: 0, warn: 1, ok: 2, archief: 3 })[g.backup.key] });
   if (!list.length) return `<div class="empty">Geen projecten gevonden.</div>`;
   return `<table><thead><tr>${th("project", "Project")}${th("klant", "Klant")}${th("bytes", "Grootte", "num")}${th("gewijzigd", "Laatst gewijzigd")}${th("backup", "Back-up")}<th>Schijven</th></tr></thead><tbody>` +
