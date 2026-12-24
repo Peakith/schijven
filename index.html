@@ -2,6 +2,9 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
+<!-- Alleen dit script en deze Supabase mogen; al het andere blokkeert de browser. De hash werkt build.sh bij. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://cdn.jsdelivr.net/npm/@supabase/ 'sha256-d/iFAa11xmT+fE8/2W6wi8UOXrx1HsbtYgDrND1lzhA='; style-src 'unsafe-inline'; img-src 'self'; connect-src https://mapvkwjqyweskagyyjmw.supabase.co wss://mapvkwjqyweskagyyjmw.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -203,8 +206,10 @@ dialog h3 { margin:0; font-size:17px; }
   </form>
 </dialog>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
 <script>
+// Niet in een frame van een andere site draaien (GitHub Pages kan geen frame-ancestors-header sturen).
+if (self !== top) { document.body.remove(); throw new Error("Schijven draait niet in een frame"); }
 // Publieke gegevens van het Supabase-project (de anon-sleutel is bedoeld om in de browser te staan; RLS beschermt de data).
 const SUPABASE_URL = "https://mapvkwjqyweskagyyjmw.supabase.co";
 const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1hcHZrd2pxeXdlc2thZ3l5am13Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3NzEwNDMsImV4cCI6MjExMTM0NzA0M30.Xf_7h87Ut5cWL14bEoko7Uo6ksR0JpgJeDf6oFY7F0Q";
@@ -554,11 +559,11 @@ if (demo) {
   const P = (klant, project, gb, daysAgo) => ({ klant, project, bytes: gb * 1e9, gewijzigd: now - daysAgo * 86400 });
   S.schijven = [
     { uuid: "a", naam: "#1 T7 2TB", type: "SSD", totaal: 2e12, vrij: 1.085e12, verbonden: true, mac: "MacBook-Pro", gezien: iso(30), gescand: iso(200),
-      projecten: [P("NAARDEN PRONKT", "MMS26137 | NAARDEN PRONKT 2026", 813.6, 0.2), P("Gemeente Hilversum", "Raadsfilm 2026", 212, 1), P("Brand X", "Campagne voorjaar", 96.4, 12)] },
+      projecten: [P("Klant A", "Zomerfeest 2026", 813.6, 0.2), P("Klant B", "Infofilm", 212, 1), P("Brand X", "Campagne voorjaar", 96.4, 12)] },
     { uuid: "b", naam: "#2 T7 2TB", type: "SSD", totaal: 2e12, vrij: 0.12e12, verbonden: false, mac: "Mac-Studio", gezien: iso(3 * 3600), gescand: iso(3 * 3600),
-      projecten: [P("Brand X", "Productvideo's", 640, 2), P("Rabobank", "Event Utrecht", 1120, 5)] },
+      projecten: [P("Brand X", "Productvideo's", 640, 2), P("Klant C", "Event", 1120, 5)] },
     { uuid: "c", naam: "BACKUP HDD 01", type: "HDD", totaal: 8e12, vrij: 3.2e12, verbonden: false, mac: "Mac-mini", gezien: iso(86400 * 3), gescand: iso(86400 * 3),
-      projecten: [P("NAARDEN PRONKT", "MMS26137 | NAARDEN PRONKT 2026", 700, 4), P("Brand X", "Campagne voorjaar", 96.4, 12), P("Brand X", "Productvideo's", 640, 4), P("Oud BV", "Jubileum 2023", 1500, 600)] },
+      projecten: [P("Klant A", "Zomerfeest 2026", 700, 4), P("Brand X", "Campagne voorjaar", 96.4, 12), P("Brand X", "Productvideo's", 640, 4), P("Oud BV", "Jubileum 2023", 1500, 600)] },
   ];
   S.notities = { "brand x|productvideo's": "Eindversie geleverd, ruwe footage mag na 1 maart weg." };
   S.live = true;
